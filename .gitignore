@@ -23,6 +23,5 @@ pnpm-debug.log*
 # jetbrains setting folder
 .idea/
 
-# generated v86 guest image
-public/vm/
-vm/.build/
+# unkernel distro image, downloaded at build time
+public/distro/

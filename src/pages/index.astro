@@ -20,16 +20,151 @@ import Layout from '../layouts/Layout.astro';
 	import '@xterm/xterm/css/xterm.css';
 	import { Terminal } from '@xterm/xterm';
 	import { FitAddon } from '@xterm/addon-fit';
-	import { V86 } from 'v86';
-	import wasmUrl from 'v86/build/v86.wasm?url';
+	import { checkSupport, createKernel } from 'unkernel';
+	import type { BootProgress, HostCommandContext, KernelInstance, Pty } from 'unkernel';
+	import kernelUrl from 'unkernel/unkernel.wasm?url';
 
-	const VM = '/vm';
-	const RESET = '\x1bc';
-	const encoder = new TextEncoder();
+	const USER = 'povilas.dronovas';
+	const HOST = 'arch';
+	const DISTRO_URL = '/distro/alpine.erofs';
+
+	const BOLD = '\x1b[1;36m';
+	const UNDERLINE = '\x1b[4;35m';
+	const RED = '\x1b[31m';
+	const GREEN = '\x1b[32m';
+	const DIM = '\x1b[2m';
+	const RESET = '\x1b[0m';
+
+	const OPTIONS = [
+		{ flag: '--test-automation', desc: 'Designs and maintains end-to-end test suites.' },
+		{ flag: '--playwright', desc: 'Automation framework of choice.' },
+		{ flag: '--typescript', desc: 'Language used for all test code.' },
+		{ flag: '--ci-cd', desc: 'Integrates test suites into continuous integration pipelines.' },
+		{
+			flag: '--currently-learning',
+			desc: "I use Neovim btw :), arch-linux, bouldering, craft-beer (retired), split-keyboard (still can't get over it).",
+		},
+		{ flag: '--3d-engineering', desc: 'Designs and prints parts in 3D.' },
+		{
+			flag: '--overengineering',
+			desc: 'Prefers the overcomplicated solution. Exhibit A: this page boots a real Linux kernel in your browser.',
+		},
+	];
+
+	const HOME_FILES: Record<string, string> = {
+		'skills.txt': [
+			'playwright        ████████████████████ expert',
+			'typescript        ████████████████░░░░ advanced',
+			'api-testing       ███████████████░░░░░ advanced',
+			'ci-cd             ██████████████░░░░░░ solid',
+			'neovim            ████░░░░░░░░░░░░░░░░ btw',
+			'',
+		].join('\n'),
+		'contact.txt': "email:  [redacted] — run 'reveal-email'\ngithub: github.com/DronovasP\n",
+		'.profile': "PS1='\\[\\e[1;32m\\]\\u@\\h:\\w\\$\\[\\e[0m\\] '\nexport PS1\n",
+	};
+
+	const EMAIL_CODES = [
+		113, 112, 119, 106, 109, 98, 116, 47, 101, 115, 112, 111, 112, 119, 98, 116, 65, 104, 110,
+		98, 106, 109, 47, 100, 112, 110,
+	];
+	const emailStr = () => String.fromCharCode(...EMAIL_CODES.map((c) => c - 1));
+
+	function wrap(text: string, width: number): string[] {
+		const lines: string[] = [];
+		let line = '';
+		for (const word of text.split(/\s+/)) {
+			if (line && line.length + 1 + word.length > width) {
+				lines.push(line);
+				line = word;
+			} else {
+				line = line ? `${line} ${word}` : word;
+			}
+		}
+		if (line) lines.push(line);
+		return lines;
+	}
+
+	function renderMan(cols: number): string {
+		const width = Math.max(30, Math.min(cols, 80));
+		const out: string[] = [];
+		const section = (name: string) => out.push('', BOLD + name + RESET);
+		const para = (text: string, indent: number, style = (s: string) => s) =>
+			wrap(text, width - indent).forEach((l) => out.push(' '.repeat(indent) + style(l)));
+		const flags = (s: string) => s.replace(/--[a-z0-9-]+/g, (f) => BOLD + f + RESET);
+		const words = (s: string) =>
+			s.replace(/\b(Playwright|TypeScript|povilas\.dronovas|reveal-email)\b/g, (w) => BOLD + w + RESET);
+		const title = 'POVILAS.DRONOVAS(1)';
+		const center = 'User Commands';
+		const gap = width - title.length * 2 - center.length;
+		out.push(
+			gap >= 2
+				? title + ' '.repeat(Math.floor(gap / 2)) + center + ' '.repeat(Math.ceil(gap / 2)) + title
+				: title,
+		);
+		section('NAME');
+		para('povilas.dronovas - QA Automation Engineer', 7);
+		section('SYNOPSIS');
+		para(`povilas.dronovas ${OPTIONS.map((o) => `[${o.flag}]`).join(' ')}`, 7, (l) => words(flags(l)));
+		section('DESCRIPTION');
+		para(
+			'Povilas is a QA Automation Engineer specializing in end-to-end test automation with Playwright and TypeScript. Currently at Kilo Health, where he refactors legacy JavaScript projects and integrates them into CI/CD pipelines.',
+			7,
+			words,
+		);
+		section('OPTIONS');
+		OPTIONS.forEach(({ flag, desc }, i) => {
+			if (i) out.push('');
+			out.push(' '.repeat(7) + BOLD + flag + RESET);
+			para(desc, 14);
+		});
+		section('FILES');
+		[
+			['~/skills.txt', 'Self-assessed skill levels.'],
+			['~/contact.txt', 'Where to reach the author.'],
+		].forEach(([file, desc], i) => {
+			if (i) out.push('');
+			out.push(' '.repeat(7) + UNDERLINE + file + RESET);
+			para(desc, 14);
+		});
+		section('NOTES');
+		para(
+			'This is a real Linux kernel compiled to WebAssembly (unkernel), running Alpine Linux entirely in your browser tab. Try ls, cat skills.txt, vi, or reveal-email.',
+			7,
+			words,
+		);
+		section('BUGS');
+		para('No known bugs. Report anomalies to the author.', 7);
+		section('AUTHOR');
+		para('Povilas <run reveal-email>', 7, words);
+		out.push('', ' '.repeat(Math.max(1, width - title.length)) + title);
+		return out.join('\n') + '\n';
+	}
+
+	async function writeTo(stream: WritableStream<Uint8Array | string>, text: string) {
+		const writer = stream.getWriter();
+		await writer.write(text);
+		writer.releaseLock();
+	}
+
+	const commands = {
+		man: async (c: HostCommandContext) => {
+			const page = c.args[0];
+			if (!page) {
+				await writeTo(c.stderr, "What manual page do you want?\nFor example, try 'man povilas.dronovas'.\n");
+				return 1;
+			}
+			if (page !== USER && page !== 'povilas') {
+				await writeTo(c.stderr, `No manual entry for ${page}\n`);
+				return 16;
+			}
+			return renderMan(c.isTTY.stdout && c.cols ? c.cols : 80);
+		},
+		'reveal-email': () => `email:  ${emailStr()}\n`,
+	};
 
 	const term = new Terminal({
 		cursorBlink: true,
-		convertEol: false,
 		scrollback: 5000,
 		fontFamily: "ui-monospace, 'JetBrains Mono', 'Fira Code', Menlo, monospace",
 		fontSize: window.innerWidth < 640 ? 12 : 14,
@@ -57,22 +192,13 @@ import Layout from '../layouts/Layout.astro';
 		},
 	});
 	const fit = new FitAddon();
+	const screen = document.getElementById('screen')!;
 	term.loadAddon(fit);
-	term.open(document.getElementById('screen')!);
+	term.open(screen);
 	fit.fit();
 
-	const dim = (s: string) => `\x1b[2m${s}\x1b[0m`;
-	const ok = (s: string) => `${s} \x1b[32mOK\x1b[0m`;
+	const ok = (s: string) => `${s} ${GREEN}OK${RESET}`;
 	const mb = (n: number) => (n / 1024 / 1024).toFixed(1);
-
-	term.writeln('\x1b[1mDRONOVAS BIOS\x1b[0m v2.0, An Energy Star Ally');
-	term.writeln(dim('Copyright (C) 2026, Povilas Dronovas'));
-	term.writeln('');
-	term.writeln(`CPU   : x86 (v86 WebAssembly JIT) on ${navigator.platform || 'your browser'}`);
-	term.writeln(ok('Memory Test : 131072K'));
-	term.writeln(ok('Detecting ttyS0 ... serial console'));
-	term.writeln('');
-
 	const bar = (loaded: number, total: number) => {
 		const width = Math.max(10, Math.min(30, term.cols - 40));
 		const done = total ? Math.round((loaded / total) * width) : 0;
@@ -80,76 +206,102 @@ import Layout from '../layouts/Layout.astro';
 		return `[${'#'.repeat(done)}${'.'.repeat(width - done)}] ${String(pct).padStart(3)}%  ${mb(loaded)}/${mb(total)} MB`;
 	};
 
-	const emulator = new V86({
-		wasm_path: wasmUrl,
-		bios: { url: `${VM}/seabios.bin` },
-		vga_bios: { url: `${VM}/vgabios.bin` },
-		memory_size: 128 * 1024 * 1024,
-		vga_memory_size: 2 * 1024 * 1024,
-		uart1: true,
-		autostart: true,
-		disable_keyboard: true,
-		disable_mouse: true,
-		disable_speaker: true,
-		initial_state: { url: `${VM}/state.bin.zst` },
-		filesystem: { baseurl: `${VM}/rootfs`, basefs: `${VM}/fs.json` },
-	});
-
-	let lastFile = '';
-	emulator.add_listener('download-progress', (e) => {
-		if (!e.file_name.includes('state')) return;
-		if (lastFile !== e.file_name) {
-			lastFile = e.file_name;
-			term.writeln('Loading system snapshot ...');
+	function onProgress(p: BootProgress) {
+		if (p.stage === 'download' && p.what === 'kernel') {
+			term.write(`\r\x1b[K${bar(p.loaded, p.total)}`);
+			if (p.done) term.writeln('');
+		} else if (p.stage === 'compiled') {
+			term.writeln(ok(`Compiling kernel to native code ... ${Math.round(p.ms)} ms`));
 		}
-		if (e.lengthComputable) term.write(`\r\x1b[K${bar(e.loaded, e.total)}`);
-	});
+	}
 
-	emulator.add_listener('download-error', (e) => {
-		term.writeln(`\r\n\x1b[31mfailed to fetch ${e.file_name}. Reload to retry.\x1b[0m`);
-	});
+	let vm: KernelInstance | undefined;
+	let shell: Pty | undefined;
 
-	const hostctl = (line: string) => emulator.serial_send_bytes(1, encoder.encode(line + '\n'));
-	const sendSize = () => hostctl(`size ${term.rows} ${term.cols}`);
+	async function guest(cmd: string, args: string[], opts: Parameters<KernelInstance['exec']>[2]) {
+		const r = await vm!.exec(cmd, args, opts);
+		if (r.exitCode !== 0) throw new Error(`${cmd} ${args.join(' ')}: ${r.stderr || r.exitCode}`);
+	}
 
-	const decoder = new TextDecoder();
-	let pending = '';
-	let attached = false;
+	async function openShell(first: boolean) {
+		const sh = await vm!.spawn(undefined, [], { user: USER, cols: term.cols, rows: term.rows });
+		shell = sh;
+		let greeted = !first;
+		sh.output
+			.pipeTo(
+				new WritableStream({
+					write(bytes) {
+						term.write(bytes);
+						if (!greeted) {
+							greeted = true;
+							void sh.write('man povilas.dronovas\n');
+						}
+					},
+				}),
+			)
+			.catch(() => {});
+		void sh.ended.then(() => {
+			if (shell === sh) void openShell(false);
+		});
+	}
 
-	emulator.add_listener('serial0-output-byte', (byte) => {
-		const text = decoder.decode(new Uint8Array([byte]), { stream: true });
-		if (attached) return term.write(text);
-		pending += text;
-		const at = pending.indexOf(RESET);
-		if (at === -1) return;
-		attached = true;
+	async function boot() {
+		term.writeln('\x1b[1mDRONOVAS BIOS\x1b[0m v3.0, An Energy Star Ally');
+		term.writeln(DIM + 'Copyright (C) 2026, Povilas Dronovas' + RESET);
+		term.writeln('');
+		term.writeln('CPU   : Linux kernel compiled to WebAssembly (unkernel)');
+		term.writeln('Guest : Alpine Linux 3.24, aarch64');
+		term.writeln('');
+
+		const support = await checkSupport();
+		if (!support.ok) {
+			term.writeln(`${RED}This browser cannot run the kernel:${RESET}`);
+			support.problems.forEach((p) => term.writeln(`  - ${p}`));
+			term.writeln('');
+			term.writeln('Try a current Chrome, Edge, Firefox or Safari.');
+			return;
+		}
+		term.writeln(ok('WebAssembly JSPI support ...'));
+		term.writeln('Loading kernel ...');
+
+		vm = await createKernel({ kernel: kernelUrl, distro: DISTRO_URL, commands, onProgress });
+		term.writeln(ok('Booting Linux ...'));
+
+		await guest(
+			'sh',
+			['-c', `adduser -D -s /bin/sh -g 'Povilas Dronovas' ${USER} && hostname ${HOST} && echo ${HOST} > /etc/hostname`],
+			{ user: 'root' },
+		);
+		await Promise.all(
+			Object.entries({
+				...HOME_FILES,
+				[USER]: renderMan(80).replace(/\x1b\[[0-9;]*m/g, ''),
+			}).map(([file, text]) =>
+				guest('sh', ['-c', 'cat > "$1"', 'sh', file], { user: USER, input: text }),
+			),
+		);
+
 		term.reset();
-		term.write(pending.slice(at + RESET.length));
-		pending = '';
-	});
+		await openShell(true);
+		void vm.exited.then(({ code, reason }) => {
+			shell = undefined;
+			term.writeln(`\r\n${RED}kernel stopped (${reason ?? code}). Reload the page to boot again.${RESET}`);
+		});
+	}
 
-	emulator.add_listener('emulator-started', () => {
-		term.writeln('\r\n' + ok('Restoring snapshot ...'));
-		term.writeln('Starting povilas.dronovas@arch ...');
-		sendSize();
-		hostctl(`time ${Math.floor(Date.now() / 1000)}`);
-		emulator.serial0_send(' welcome\n');
-	});
-
-	term.onData((data) => {
-		if (attached) emulator.serial_send_bytes(0, encoder.encode(data));
-	});
+	term.onData((data) => void shell?.write(data));
 
 	let resizeTimer: number | undefined;
 	new ResizeObserver(() => {
 		clearTimeout(resizeTimer);
 		resizeTimer = window.setTimeout(() => {
 			fit.fit();
-			if (attached) sendSize();
+			shell?.resize(term.cols, term.rows);
 		}, 100);
-	}).observe(document.getElementById('screen')!);
+	}).observe(screen);
 
 	term.focus();
+	boot().catch((e) => term.writeln(`\r\n${RED}boot failed: ${e instanceof Error ? e.message : e}${RESET}`));
 </script>
 
 <style is:global>
@@ -202,11 +354,16 @@ import Layout from '../layouts/Layout.astro';
 	.screen {
 		flex: 1;
 		min-height: 0;
-		padding: clamp(0.5rem, 1.5vh, 1rem) clamp(0.5rem, 2vw, 1.25rem);
 	}
 
 	.screen .xterm {
 		height: 100%;
+		padding: clamp(0.5rem, 1.5vh, 1rem) clamp(0.5rem, 2vw, 1.25rem);
+		background: #1a1b26;
 		outline: none;
+	}
+
+	.screen .xterm .xterm-viewport {
+		background: #1a1b26;
 	}
 </style>
