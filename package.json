@@ -17,5 +17,6 @@
     "@xterm/xterm": "6.0.0",
     "astro": "^7.2.2",
     "v86": "0.5.494"
-  }
+  },
+  "packageManager": "pnpm@10.32.1"
 }
