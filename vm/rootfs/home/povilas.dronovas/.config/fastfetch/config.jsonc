@@ -1,0 +1,15 @@
+{
+  "logo": { "type": "small" },
+  "modules": [
+    "title",
+    "separator",
+    "os",
+    { "type": "custom", "key": "Host", "format": "your browser (v86 x86 emulator)" },
+    "kernel",
+    "uptime",
+    "packages",
+    "shell",
+    "cpu",
+    "memory"
+  ]
+}

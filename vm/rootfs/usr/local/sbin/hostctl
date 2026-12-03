@@ -1,0 +1,9 @@
+#!/bin/sh
+stty -F /dev/ttyS1 raw -echo
+while read -r cmd a b; do
+	case "$cmd" in
+		size) stty -F /dev/ttyS0 rows "$a" cols "$b" ;;
+		time) date -s "@$a" >/dev/null ;;
+		prep) sync && echo 3 > /proc/sys/vm/drop_caches ;;
+	esac
+done < /dev/ttyS1

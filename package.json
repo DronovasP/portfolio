@@ -9,9 +9,13 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "astro": "astro"
+    "astro": "astro",
+    "vm:build": "vm/build.sh"
   },
   "dependencies": {
-    "astro": "^7.2.2"
+    "@xterm/addon-fit": "0.11.0",
+    "@xterm/xterm": "6.0.0",
+    "astro": "^7.2.2",
+    "v86": "0.5.494"
   }
 }

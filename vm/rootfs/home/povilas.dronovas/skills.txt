@@ -1,0 +1,5 @@
+playwright        ████████████████████ expert
+typescript        ████████████████░░░░ advanced
+api-testing       ███████████████░░░░░ advanced
+ci-cd             ██████████████░░░░░░ solid
+neovim            ████░░░░░░░░░░░░░░░░ btw

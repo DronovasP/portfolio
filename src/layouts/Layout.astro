@@ -1,13 +1,37 @@
+---
+const title = 'Povilas Dronovas';
+const description =
+	'Povilas Dronovas — QA Automation Engineer (Playwright, TypeScript, CI/CD). A real Alpine Linux VM running in your browser.';
+const url = new URL(Astro.url.pathname, Astro.site).href;
+const person = {
+	'@context': 'https://schema.org',
+	'@type': 'Person',
+	name: title,
+	jobTitle: 'QA Automation Engineer',
+	url,
+	sameAs: ['https://github.com/DronovasP'],
+	knowsAbout: ['Test automation', 'Playwright', 'TypeScript', 'CI/CD'],
+};
+---
+
 <!doctype html>
 <html lang="en">
 	<head>
 		<meta charset="utf-8" />
 		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
 		<link rel="icon" href="/favicon.ico" />
+		<link rel="canonical" href={url} />
 		<meta name="generator" content={Astro.generator} />
-		<meta name="description" content="Povilas Dronovas — personal page" />
-		<title>Povilas Dronovas</title>
+		<meta name="description" content={description} />
+		<meta property="og:type" content="profile" />
+		<meta property="og:title" content={title} />
+		<meta property="og:description" content={description} />
+		<meta property="og:url" content={url} />
+		<meta name="twitter:card" content="summary" />
+		<meta name="twitter:title" content={title} />
+		<meta name="twitter:description" content={description} />
+		<script type="application/ld+json" set:html={JSON.stringify(person)} />
+		<title>{title}</title>
 	</head>
 	<body>
 		<slot />
@@ -25,16 +49,7 @@
 	body {
 		margin: 0;
 		height: 100%;
-		overflow: hidden; /* single screen, no scrolling */
-	}
-
-	body {
-		font-family:
-			system-ui,
-			-apple-system,
-			'Segoe UI',
-			Roboto,
-			sans-serif;
-		-webkit-font-smoothing: antialiased;
+		overflow: hidden;
+		background: #16161e;
 	}
 </style>
